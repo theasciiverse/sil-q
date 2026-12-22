@@ -15,12 +15,14 @@
  * all the others use this file for their "main()" function.
  */
 
-#if !defined(WINDOWS)
+/* Asciiverse: the Windows console edition (WIN32_CONSOLE_MODE) has it too */
+#if !defined(WINDOWS) || defined(WIN32_CONSOLE_MODE)
 
 #include "main.h"
 
 #ifdef USE_XDG_DATA_PATH
 #include <limits.h>
+#include <sys/stat.h>
 #endif
 
 /*
@@ -132,6 +134,34 @@ static bool is_lib_dir(cptr dir)
  * in, where av starts it; started from elsewhere (by a shell, through a
  * link on the PATH), it finds "lib" beside its own binary instead.
  */
+#ifdef WIN32_CONSOLE_MODE
+/* Asciiverse: declared here to keep <windows.h> out of this file */
+__declspec(dllimport) unsigned long __stdcall GetModuleFileNameA(void *,
+    char *, unsigned long);
+
+/*
+ * Asciiverse: on Windows, the lib folder beside the running .exe
+ */
+static void find_lib_dir(char* path, size_t len)
+{
+    char exe[1024];
+    char* slash;
+    unsigned long n;
+
+    if (is_lib_dir(path))
+        return;
+    n = GetModuleFileNameA(NULL, exe, sizeof(exe));
+    if (n == 0 || n >= sizeof(exe))
+        return;
+    slash = strrchr(exe, '\\');
+    if (!slash)
+        return;
+    slash[1] = '\0';
+    my_strcat(exe, "lib\\", sizeof(exe));
+    if (is_lib_dir(exe))
+        my_strcpy(path, exe, len);
+}
+#else
 static void find_lib_dir(char* path, size_t len)
 {
     char exe[1024];
@@ -175,6 +205,7 @@ static void find_lib_dir(char* path, size_t len)
     if (is_lib_dir(real))
         my_strcpy(path, real, len);
 }
+#endif
 
 #endif /* USE_XDG_DATA_PATH */
 

@@ -51,6 +51,12 @@ extern const char* get_runtime_user_path(void);
 
 #ifdef USE_XDG_DATA_PATH
 
+#ifdef WIN32_CONSOLE_MODE
+/* Asciiverse: Windows' mkdir() takes no mode */
+# include <direct.h>
+# define mkdir(path, mode) _mkdir(path)
+#endif
+
 /*
  * Asciiverse: make the folder "path" and any missing parents of it.
  */
@@ -60,11 +66,13 @@ static void make_dirs(char* path)
 
     for (p = path + 1; *p; p++)
     {
-        if (*p != '/')
+        char sep = *p;
+
+        if (sep != '/' && sep != '\\')
             continue;
         *p = '\0';
         (void)mkdir(path, 0700);
-        *p = '/';
+        *p = sep;
     }
     (void)mkdir(path, 0700);
 }
@@ -91,6 +99,13 @@ static void xdg_user_paths(void)
     dirs[2] = &ANGBAND_DIR_APEX;
     dirs[3] = &ANGBAND_DIR_SAVE;
 
+#ifdef WIN32_CONSOLE_MODE
+    /* Asciiverse: in the Windows console edition, %APPDATA%\sil-q */
+    env = getenv("APPDATA");
+    if (!env || !env[0])
+        return;
+    strnfmt(base, sizeof(base), "%s\\sil-q", env);
+#else
     env = getenv("XDG_DATA_HOME");
     if (env && (env[0] == '/'))
     {
@@ -103,10 +118,11 @@ static void xdg_user_paths(void)
             return;
         strnfmt(base, sizeof(base), "%s/.local/share/sil-q", env);
     }
+#endif
 
     for (i = 0; i < 4; i++)
     {
-        strnfmt(buf, sizeof(buf), "%s/%s", base, subs[i]);
+        strnfmt(buf, sizeof(buf), "%s" PATH_SEP "%s", base, subs[i]);
         make_dirs(buf);
         string_free(*dirs[i]);
         *dirs[i] = string_make(buf);

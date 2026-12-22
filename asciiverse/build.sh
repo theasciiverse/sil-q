@@ -13,6 +13,27 @@
 set -eu
 cd "$(dirname "$0")/.."
 build="${BUILD:-build/asciiverse}"
+if [ -n "${MSYSTEM:-}" ]; then
+  # Windows (MSYS2): the curses frontend in the Windows console through
+  # PDCurses (asciiverse/win-pdcurses.sh), WIN32_CONSOLE_MODE (src/main.c,
+  # src/main-gcu.c, src/init2.c), linked statically. Sil-Q's CMake builds
+  # only its graphical edition on Windows, so its source lists are
+  # compiled here directly.
+  sh asciiverse/win-pdcurses.sh
+  pdc=$(cygpath -m "$PWD/build/pdcurses")
+  srcs="$(awk '/^set\(SIL_SOURCES/{f=1;next} /^\)/{f=0} f' CMakeLists.txt)
+    $(awk '/^set\(Z_SOURCES/{f=1;next} /^\)/{f=0} f' CMakeLists.txt) src/main.c src/main-gcu.c"
+  mkdir -p "$build" out
+  { printf 'OBJS ='; for c in $srcs; do printf ' %s' "$build/$(basename "$c" .c).o"; done; printf '\n'
+    printf 'out/sil.exe: $(OBJS)\n\t$(CC) -static -o $@ $(OBJS) %s\n' "$pdc/pdcurses.a"
+    for c in $srcs; do printf '%s: %s\n\t$(CC) $(CFLAGS) -c -o $@ %s\n' "$build/$(basename "$c" .c).o" "$c" "$c"; done
+  } > "$build/Makefile.win"
+  make -f "$build/Makefile.win" -j"$(nproc)" out/sil.exe CC="${CC:-cc}" \
+    CFLAGS="-O2 -std=gnu11 -Isrc -DWIN32_CONSOLE_MODE -DUSE_GCU -DUSE_XDG_DATA_PATH -DPDC_WIDE -DPDC_FORCE_UTF8 -I$pdc" >/dev/null
+  strip out/sil.exe
+  echo "built out/sil.exe"
+  exit 0
+fi
 set -- -DCMAKE_BUILD_TYPE="${BUILD_TYPE:-Release}" \
   -DSUPPORT_GCU_FRONTEND=ON -DSUPPORT_X11_FRONTEND=OFF -DSUPPORT_COCOA_FRONTEND=OFF
 if [ -n "${STATIC:-}" ]; then

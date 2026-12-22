@@ -55,8 +55,17 @@
 
 #undef term
 
+#ifdef WIN32_CONSOLE_MODE
+/*
+ * Asciiverse: the Windows console edition draws through PDCurses, which
+ * reads the keys itself (USE_GETCH) and reports a resized console as
+ * KEY_RESIZE; there are no terminal settings or signals to manage
+ */
+# define USE_GETCH
+#else
 #include <sys/ioctl.h>
 #include <termios.h>
+#endif
 #include <signal.h>
 
 /*
@@ -75,8 +84,10 @@
 /*
  * Save the "normal" and "angband" terminal settings
  */
+#ifndef WIN32_CONSOLE_MODE
 static struct termios norm_termios;
 static struct termios game_termios;
+#endif
 
 /*
  * Information about a term
@@ -145,7 +156,7 @@ static volatile sig_atomic_t gcu_resized = 0;
  */
 static bool gcu_redraw_later = FALSE;
 
-static void handle_winch(int sig)
+static void __attribute__((unused)) handle_winch(int sig)
 {
     (void)sig;
     gcu_resized = 1;
@@ -159,20 +170,32 @@ static void handle_winch(int sig)
  */
 static void gcu_resize(void)
 {
+#ifdef WIN32_CONSOLE_MODE
+    /* Asciiverse: PDCurses takes the console's new size itself */
+    struct { int ws_row, ws_col; } ws;
+#else
     struct winsize ws;
+#endif
     term* old = Term;
     int i;
 
     gcu_resized = 0;
 
+#ifdef WIN32_CONSOLE_MODE
+    (void)resize_term(0, 0);
+    getmaxyx(stdscr, ws.ws_row, ws.ws_col);
+#else
     if (ioctl(1, TIOCGWINSZ, &ws) < 0)
         return;
+#endif
     if ((ws.ws_col < 80) || (ws.ws_row < 24))
         return;
 
     if (use_big_screen)
     {
+#ifndef WIN32_CONSOLE_MODE
         (void)resizeterm(ws.ws_row, ws.ws_col);
+#endif
         (void)wresize(data[0].win, LINES, COLS);
         Term_activate(&data[0].t);
         (void)Term_resize(COLS, LINES);
@@ -208,8 +231,10 @@ static void gcu_resize(void)
  */
 static void keymap_norm(void)
 {
+#ifndef WIN32_CONSOLE_MODE
     /* restore the saved values of the special chars */
     (void)tcsetattr(0, TCSAFLUSH, &norm_termios);
+#endif
 }
 
 /*
@@ -217,8 +242,10 @@ static void keymap_norm(void)
  */
 static void keymap_game(void)
 {
+#ifndef WIN32_CONSOLE_MODE
     /* restore the saved values of the special chars */
     (void)tcsetattr(0, TCSAFLUSH, &game_termios);
+#endif
 }
 
 /*
@@ -226,8 +253,10 @@ static void keymap_game(void)
  */
 static void keymap_norm_prepare(void)
 {
+#ifndef WIN32_CONSOLE_MODE
     /* Get the normal keymap */
     tcgetattr(0, &norm_termios);
+#endif
 }
 
 /*
@@ -235,6 +264,9 @@ static void keymap_norm_prepare(void)
  */
 static void keymap_game_prepare(void)
 {
+#ifdef WIN32_CONSOLE_MODE
+}
+#else
     /* Acquire the current mapping */
     tcgetattr(0, &game_termios);
 
@@ -257,6 +289,7 @@ static void keymap_game_prepare(void)
     game_termios.c_cc[VMIN] = 1;
     game_termios.c_cc[VTIME] = 0;
 }
+#endif
 
 /*
  * Suspend/Resume
@@ -407,6 +440,16 @@ static errr Term_xtra_gcu_event(int v)
 {
     int i, k;
 
+    /* Asciiverse: as below, redraw what a resize during a menu left */
+    if (gcu_resized)
+        gcu_resize();
+    if (gcu_redraw_later && character_generated && !character_icky)
+    {
+        gcu_redraw_later = FALSE;
+        p_ptr->update |= (PU_PANEL);
+        do_cmd_redraw();
+    }
+
     /* Wait */
     if (v)
     {
@@ -445,6 +488,15 @@ static errr Term_xtra_gcu_event(int v)
         if (i == EOF)
             return (1);
     }
+
+#ifdef KEY_RESIZE
+    /* Asciiverse: a resized console (PDCurses), as SIGWINCH on Unix */
+    if (i == KEY_RESIZE)
+    {
+        gcu_resize();
+        return (0);
+    }
+#endif
 
     /* Enqueue the keypress */
     Term_keypress(i);
@@ -828,7 +880,9 @@ errr init_gcu(int argc, char** argv)
 
     int num_term = MAX_TERM_DATA, next_win = 0;
 
+#ifndef WIN32_CONSOLE_MODE
     struct sigaction sa;
+#endif
 
     /* Parse args */
     for (i = 1; i < argc; i++)
@@ -1063,10 +1117,12 @@ errr init_gcu(int argc, char** argv)
      * curses' own handler); no SA_RESTART, so a change interrupts the
      * wait for a key
      */
+#ifndef WIN32_CONSOLE_MODE
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = handle_winch;
     sigemptyset(&sa.sa_mask);
     (void)sigaction(SIGWINCH, &sa, NULL);
+#endif
 
     /* Success */
     return (0);

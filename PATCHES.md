@@ -88,7 +88,19 @@ Left out of the archive:
   and `SHA256SUMS` on a pushed tag. Sil-Q's per-platform workflows
   (`linux.yml`, `mac.yml`, `windows.yml`, `src.yml`) are removed: they
   build the Windows, Cocoa and X11 editions the Asciiverse does not ship.
-  No Windows build: the curses frontend needs a POSIX terminal.
+  macOS builds both architectures on the Intel runner (arm64 runners were
+  often not available).
+- Windows x64 and ARM64 (since v1.5.1-beta2+20261016-av.2): the curses
+  frontend in the Windows console through PDCurses 3.9
+  (`asciiverse/win-pdcurses.sh`, pinned, wide characters and UTF-8),
+  built in MSYS2 (UCRT64 gcc for x64, CLANGARM64 clang for ARM64) and
+  linked statically. Sil-Q's CMake build makes only the graphical
+  edition on Windows, so `asciiverse/build.sh` compiles CMake's own
+  source lists there with `WIN32_CONSOLE_MODE`, `USE_GCU` and
+  `USE_XDG_DATA_PATH` (the version comes from `src/defines.h`'s
+  fallbacks, the same numbers CMake passes). `package.sh` makes a zip
+  with `sil.exe` beside `lib`. See "Terminal" and "Files" for what the
+  console edition changes.
 - `.gitignore`: `out/`, `stage/`, `dist/`, `__pycache__/`.
 
 ### Files in the player's data folder
@@ -105,6 +117,11 @@ Left out of the archive:
   as before (av starts titles in their install folder), and else beside
   its own binary, found through `argv[0]` and the `PATH` with links
   resolved (`find_lib_dir()` in `src/main.c`).
+- Windows console edition: the player's folder is `%APPDATA%\sil-q`
+  (same sub-folders; `mkdir()` without a mode there), and `lib\` is
+  looked for in the start folder, else beside the `.exe`
+  (`GetModuleFileNameA()`). `src/main.c`'s `main()` is compiled under
+  `WINDOWS` in that mode.
 
 ### Terminal
 
@@ -121,6 +138,12 @@ Left out of the archive:
   the menu is drawn again at once and the whole screen once it closes.
   Smaller than 80x24 is ignored until the terminal grows again; the split
   layout is only redrawn. Resuming after Ctrl-Z checks the size too.
+- Windows console edition (`WIN32_CONSOLE_MODE`): no termios, ioctl or
+  signals; keys come through curses (`USE_GETCH`, upstream's own option),
+  and a resized console arrives as PDCurses' `KEY_RESIZE`, which runs the
+  same `gcu_resize()` with the size from `resize_term(0, 0)` (PDCurses
+  has no `resizeterm()`). The deferred redraw after a resize in a menu is
+  checked on that path too.
 
 ### Fixes
 
