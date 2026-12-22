@@ -62,6 +62,9 @@
  * KEY_RESIZE; there are no terminal settings or signals to manage
  */
 # define USE_GETCH
+/* Windows has Sleep() in place of usleep(), as in Angband's console code */
+__declspec(dllimport) void __stdcall Sleep(unsigned long);
+# define usleep(v) Sleep((v) / 1000)
 #else
 #include <sys/ioctl.h>
 #include <termios.h>
