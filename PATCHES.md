@@ -142,7 +142,8 @@ Left out of the archive:
   signals; keys come through curses (`USE_GETCH`, upstream's own option),
   and a resized console arrives as PDCurses' `KEY_RESIZE`, which runs the
   same `gcu_resize()` with the size from `resize_term(0, 0)` (PDCurses
-  has no `resizeterm()`). The deferred redraw after a resize in a menu is
+  has no `resizeterm()`); `usleep()` goes through `Sleep()`. The
+  deferred redraw after a resize in a menu is
   checked on that path too.
 
 ### Fixes
